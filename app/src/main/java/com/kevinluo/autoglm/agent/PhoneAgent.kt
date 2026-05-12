@@ -7,6 +7,8 @@ import com.kevinluo.autoglm.action.AgentAction
 import com.kevinluo.autoglm.action.CoordinateOutOfRangeException
 import com.kevinluo.autoglm.config.SystemPrompts
 import com.kevinluo.autoglm.history.HistoryManager
+import com.kevinluo.autoglm.memory.MemoryActionRecord
+import com.kevinluo.autoglm.memory.MemoryManager
 import com.kevinluo.autoglm.model.ModelClient
 import com.kevinluo.autoglm.model.ModelResult
 import com.kevinluo.autoglm.screenshot.ScreenshotService
@@ -97,6 +99,7 @@ class PhoneAgent(
     private val screenshotService: ScreenshotService,
     private val config: AgentConfig = AgentConfig(),
     private val historyManager: HistoryManager? = null,
+    private val memoryManager: MemoryManager? = null,
 ) {
     // Private properties
     private val context: AtomicReference<AgentContext?> = AtomicReference(null)
@@ -108,6 +111,7 @@ class PhoneAgent(
         ) // Track if action has been executed in current step
     private var listener: PhoneAgentListener? = null
     private var currentStepNumber: Int = 0
+    private val currentMemoryActions = mutableListOf<MemoryActionRecord>()
 
     /**
      * Atomically updates state if current value matches expected.
@@ -261,9 +265,17 @@ class PhoneAgent(
         }
 
         currentStepNumber = 0
+        currentMemoryActions.clear()
 
-        // Initialize context with system prompt based on language setting
-        val systemPrompt = SystemPrompts.getPrompt(config.language)
+        // Initialize context with system prompt based on language setting and local memory hints.
+        val baseSystemPrompt = SystemPrompts.getPrompt(config.language)
+        val memoryPrompt = memoryManager?.buildMemoryPrompt(task).orEmpty()
+        val systemPrompt =
+            if (memoryPrompt.isBlank()) {
+                baseSystemPrompt
+            } else {
+                "$baseSystemPrompt\n\n$memoryPrompt"
+            }
         context.set(AgentContext(systemPrompt))
 
         // Start history recording
@@ -380,6 +392,10 @@ class PhoneAgent(
             if (!historyCompleted) {
                 historyManager?.completeTask(success, lastMessage)
                 historyCompleted = true
+            }
+
+            if (success) {
+                memoryManager?.recordSuccessfulTask(task, currentMemoryActions.toList())
             }
 
             Logger.logTaskComplete(success, lastMessage, stepCount)
@@ -936,6 +952,20 @@ class PhoneAgent(
         val result = actionHandler.execute(action, screenWidth, screenHeight)
         Logger.d(TAG, "Action result: success=${result.success}, finish=${result.shouldFinish}")
 
+        currentMemoryActions +=
+            memoryManager?.createActionRecord(
+                stepNumber = currentStepNumber,
+                action = action,
+                success = result.success,
+                message = result.message,
+            ) ?: MemoryActionRecord(
+                stepNumber = currentStepNumber,
+                actionType = action::class.simpleName ?: "action",
+                summary = action.formatForDisplay(),
+                success = result.success,
+                message = result.message,
+            )
+
         // Record step in history
         historyManager?.recordStep(
             stepNumber = currentStepNumber,
@@ -1083,6 +1113,7 @@ Please re-analyze the current screenshot and output correct coordinates (within 
             val systemPrompt = SystemPrompts.getPrompt(config.language)
             context.set(AgentContext(systemPrompt))
             currentStepNumber = 0
+            currentMemoryActions.clear()
         }
 
         if (_state.value == AgentState.CANCELLED) {

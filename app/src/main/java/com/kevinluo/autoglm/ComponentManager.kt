@@ -8,6 +8,7 @@ import com.kevinluo.autoglm.app.AppResolver
 import com.kevinluo.autoglm.device.DeviceExecutor
 import com.kevinluo.autoglm.history.HistoryManager
 import com.kevinluo.autoglm.input.TextInputManager
+import com.kevinluo.autoglm.memory.MemoryManager
 import com.kevinluo.autoglm.model.ModelClient
 import com.kevinluo.autoglm.model.ModelConfig
 import com.kevinluo.autoglm.screenshot.ScreenshotService
@@ -63,6 +64,11 @@ class ComponentManager private constructor(private val context: Context) {
     // History manager - always available
     val historyManager: HistoryManager by lazy {
         HistoryManager.getInstance(context)
+    }
+
+    // Local memory manager - always available and stored in app-private SQLite.
+    val memoryManager: MemoryManager by lazy {
+        MemoryManager.getInstance(context)
     }
 
     // User service reference - set when Shizuku connects
@@ -209,6 +215,7 @@ class ComponentManager private constructor(private val context: Context) {
                 screenshotService = screenshotServiceInternal!!,
                 config = agentConfig,
                 historyManager = historyManager,
+                memoryManager = memoryManager,
             )
 
         Logger.i(TAG, "All service-dependent components initialized")
@@ -264,6 +271,7 @@ class ComponentManager private constructor(private val context: Context) {
                 screenshotService = screenshotServiceInternal!!,
                 config = agentConfig,
                 historyManager = historyManager,
+                memoryManager = memoryManager,
             )
 
         Logger.i(TAG, "PhoneAgent reinitialized with new configuration")

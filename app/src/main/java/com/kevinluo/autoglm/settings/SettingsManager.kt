@@ -130,6 +130,32 @@ class SettingsManager private constructor(private val context: Context) {
         createEncryptedPrefs()
     }
 
+    private fun getSecureString(key: String, defaultValue: String? = null): String? =
+        try {
+            securePrefs.getString(key, defaultValue)
+        } catch (e: Exception) {
+            Logger.e(TAG, "Failed to read secure preference: $key", e)
+            prefs.getString(key, defaultValue)
+        }
+
+    private fun putSecureString(key: String, value: String) {
+        try {
+            securePrefs.edit().putString(key, value).apply()
+        } catch (e: Exception) {
+            Logger.e(TAG, "Failed to write secure preference: $key, using regular prefs fallback", e)
+            prefs.edit().putString(key, value).apply()
+        }
+    }
+
+    private fun removeSecureString(key: String) {
+        try {
+            securePrefs.edit().remove(key).apply()
+        } catch (e: Exception) {
+            Logger.e(TAG, "Failed to remove secure preference: $key", e)
+        }
+        prefs.edit().remove(key).apply()
+    }
+
     /**
      * Creates encrypted SharedPreferences for sensitive data.
      *
@@ -178,8 +204,7 @@ class SettingsManager private constructor(private val context: Context) {
             prefs.getString(KEY_BASE_URL, DEFAULT_MODEL_CONFIG.baseUrl)
                 ?: DEFAULT_MODEL_CONFIG.baseUrl,
             apiKey =
-            securePrefs
-                .getString(KEY_API_KEY, DEFAULT_MODEL_CONFIG.apiKey)
+            getSecureString(KEY_API_KEY, DEFAULT_MODEL_CONFIG.apiKey)
                 ?.ifEmpty { "EMPTY" } ?: "EMPTY",
             modelName =
             prefs.getString(KEY_MODEL_NAME, DEFAULT_MODEL_CONFIG.modelName)
@@ -216,10 +241,7 @@ class SettingsManager private constructor(private val context: Context) {
         }
 
         // Save API Key to encrypted prefs
-        securePrefs.edit().apply {
-            putString(KEY_API_KEY, config.apiKey)
-            apply()
-        }
+        putSecureString(KEY_API_KEY, config.apiKey)
     }
 
     /**
@@ -267,7 +289,11 @@ class SettingsManager private constructor(private val context: Context) {
     fun clearAll() {
         Logger.i(TAG, "Clearing all settings")
         prefs.edit().clear().apply()
-        securePrefs.edit().clear().apply()
+        try {
+            securePrefs.edit().clear().apply()
+        } catch (e: Exception) {
+            Logger.e(TAG, "Failed to clear secure settings", e)
+        }
     }
 
     /**
@@ -286,7 +312,7 @@ class SettingsManager private constructor(private val context: Context) {
         val oldApiKey = prefs.getString(KEY_API_KEY, null)
         if (oldApiKey != null && oldApiKey != "EMPTY") {
             // Move to secure storage
-            securePrefs.edit().putString(KEY_API_KEY, oldApiKey).apply()
+            putSecureString(KEY_API_KEY, oldApiKey)
             // Remove from old storage
             prefs.edit().remove(KEY_API_KEY).apply()
             Logger.i(TAG, "Migrated API Key to secure storage")
@@ -333,7 +359,7 @@ class SettingsManager private constructor(private val context: Context) {
                     config =
                     ModelConfig(
                         baseUrl = obj.getString("baseUrl"),
-                        apiKey = securePrefs.getString("profile_apikey_$id", "EMPTY") ?: "EMPTY",
+                        apiKey = getSecureString("profile_apikey_$id", "EMPTY") ?: "EMPTY",
                         modelName = obj.getString("modelName"),
                         maxTokens = obj.optInt("maxTokens", DEFAULT_MODEL_CONFIG.maxTokens),
                         temperature =
@@ -390,7 +416,7 @@ class SettingsManager private constructor(private val context: Context) {
         saveProfilesList(profiles)
 
         // Save API key separately in secure storage
-        securePrefs.edit().putString("profile_apikey_${profile.id}", profile.config.apiKey).apply()
+        putSecureString("profile_apikey_${profile.id}", profile.config.apiKey)
     }
 
     /**
@@ -407,7 +433,7 @@ class SettingsManager private constructor(private val context: Context) {
         saveProfilesList(profiles)
 
         // Remove API key from secure storage
-        securePrefs.edit().remove("profile_apikey_$profileId").apply()
+        removeSecureString("profile_apikey_$profileId")
 
         // If deleted profile was current, clear current profile ID
         if (getCurrentProfileId() == profileId) {

@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
@@ -183,16 +184,25 @@ class SettingsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         settingsManager = SettingsManager.getInstance(requireContext())
-        initViews(view)
-        loadCurrentSettings()
-        setupListeners()
-        observePermissionStates()
+        try {
+            initViews(view)
+            loadCurrentSettings()
+            setupListeners()
+            observePermissionStates()
+        } catch (e: Exception) {
+            Logger.e(TAG, "Failed to initialize settings screen", e)
+            Toast.makeText(requireContext(), e.message ?: "Settings initialization failed", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        refreshPermissionStates()
-        updateLogSizeDisplay()
+        try {
+            refreshPermissionStates()
+            updateLogSizeDisplay()
+        } catch (e: Exception) {
+            Logger.e(TAG, "Failed to refresh settings screen", e)
+        }
     }
 
     /**
@@ -571,14 +581,17 @@ class SettingsFragment : Fragment() {
         false
     }
 
-    private fun isKeyboardEnabled(): Boolean {
-        val enabledInputMethods =
-            Settings.Secure.getString(
-                requireContext().contentResolver,
-                Settings.Secure.ENABLED_INPUT_METHODS,
-            ) ?: ""
-        return enabledInputMethods.contains(requireContext().packageName)
-    }
+    private fun isKeyboardEnabled(): Boolean =
+        try {
+            val inputMethodManager = requireContext().getSystemService(InputMethodManager::class.java)
+            inputMethodManager
+                ?.enabledInputMethodList
+                ?.any { it.packageName == requireContext().packageName }
+                ?: false
+        } catch (e: Exception) {
+            Logger.e(TAG, "Failed to check keyboard permission", e)
+            false
+        }
 
     private fun isBatteryOptimizationIgnored(): Boolean {
         val pm = requireContext().getSystemService(PowerManager::class.java)
@@ -1197,8 +1210,16 @@ class SettingsFragment : Fragment() {
     private fun loadVoiceSettings() {
         Logger.d(TAG, "Loading voice settings")
 
-        if (voiceModelManager == null) {
-            voiceModelManager = VoiceModelManager.getInstance(requireContext())
+        try {
+            if (voiceModelManager == null) {
+                voiceModelManager = VoiceModelManager.getInstance(requireContext())
+            }
+        } catch (e: Exception) {
+            Logger.e(TAG, "Voice settings unavailable", e)
+            voiceModelManager = null
+            btnVoiceModelAction.isEnabled = false
+            switchContinuousListening.isEnabled = false
+            return
         }
 
         updateVoiceModelStatus()

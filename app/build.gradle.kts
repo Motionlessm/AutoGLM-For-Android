@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.kevinluo.autoglm"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.kevinluo.autoglm"
@@ -52,6 +52,25 @@ android {
     buildFeatures {
         buildConfig = true
         aidl = true
+    }
+    packaging {
+        jniLibs {
+            excludes +=
+                listOf(
+                    "**/libonnxruntime.so",
+                    "**/libsherpa-onnx-c-api.so",
+                    "**/libsherpa-onnx-cxx-api.so",
+                    "**/libsherpa-onnx-jni.so",
+                )
+        }
+    }
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = false
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

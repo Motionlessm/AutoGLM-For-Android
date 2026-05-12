@@ -118,7 +118,9 @@ class TaskFragment : Fragment() {
     private fun setupListeners() {
         // Task input text change listener
         taskInput.doAfterTextChanged { text ->
-            viewModel.updateTaskInput(text?.isNotBlank() == true)
+            val hasText = text?.isNotBlank() == true
+            viewModel.updateTaskInput(hasText)
+            btnStartTask.isEnabled = hasText && viewModel.uiState.value.isTaskRunning.not()
         }
 
         // Voice input button
@@ -202,8 +204,9 @@ class TaskFragment : Fragment() {
      * Updates UI based on the current state.
      */
     private fun updateUiState(state: MainUiState) {
-        // Update start button state
-        btnStartTask.isEnabled = state.canStartTask
+        // Keep the button clickable after text input, then explain missing runtime
+        // permissions in startTask() instead of making the UI look broken.
+        btnStartTask.isEnabled = taskInput.text?.isNotBlank() == true && !state.isTaskRunning
     }
 
     /**
